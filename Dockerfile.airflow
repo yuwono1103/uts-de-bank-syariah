@@ -1,0 +1,2 @@
+FROM tugaspt6-airflow:latest
+RUN pip install --no-cache-dir nats-py

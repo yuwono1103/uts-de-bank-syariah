@@ -80,3 +80,7 @@ docker compose up -d --build
 docker compose exec airflow python3 /opt/airflow/ingestion/producer_sister.py
 docker compose exec airflow python3 /opt/airflow/ingestion/ingestor.py
 ```
+## 5. Progres Pre-Midterm (Bronze - Silver - Gold & Data Quality)
+- **Transformasi Silver & Gold (`dags/transform_lakehouse.py`)**: Deduplikasi `trx_id`, standardisasi format akad, hashing PII (`nasabah_id` & `rekening_id`), dan agregasi tabel Gold `rekap_akad_cabang.parquet`.
+- **Data Quality Gate**: 4 aturan validasi otomatis (`DQ-1` tidak kosong, `DQ-2` unik `trx_id`, `DQ-3` nominal > 0, `DQ-4` akad valid) lulus (`ALL_PASSED`).
+- **Idempotent Airflow DAG (`dags/bank_syariah_uts.py`)**: Alur `cek_bronze >> bronze_to_silver >> data_quality_gate >> silver_to_gold >> generate_gold_output` teruji berjalan ulang tanpa duplikasi data.

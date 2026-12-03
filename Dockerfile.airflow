@@ -1,2 +1,3 @@
 FROM tugaspt6-airflow:latest
-RUN pip install --no-cache-dir nats-py
+RUN pip install --no-cache-dir nats-py duckdb pyarrow matplotlib
+RUN python -c "import duckdb; con = duckdb.connect(); con.execute('INSTALL httpfs;')"

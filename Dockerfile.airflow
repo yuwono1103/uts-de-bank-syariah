@@ -1,3 +1,4 @@
 FROM tugaspt6-airflow:latest
-RUN pip install --no-cache-dir nats-py duckdb pyarrow matplotlib
+RUN rm -rf /home/airflow/.local/lib/python3.12/site-packages/numpy* && \
+    python -m pip install --no-cache-dir "numpy==1.26.4" "matplotlib==3.9.2" nats-py duckdb pyarrow
 RUN python -c "import duckdb; con = duckdb.connect(); con.execute('INSTALL httpfs;')"

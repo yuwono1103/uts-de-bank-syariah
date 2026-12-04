@@ -1,22 +1,26 @@
 services:
   postgres:
     image: postgres:16
+    container_name: node_c_postgres_airflow
     environment:
       POSTGRES_USER: airflow
       POSTGRES_PASSWORD: airflow
       POSTGRES_DB: airflow
     volumes:
       - pg_node_c_data:/var/lib/postgresql/data
+
   airflow:
     build:
       context: ../..
       dockerfile: Dockerfile.airflow
+    container_name: node_c_airflow
     depends_on:
       - postgres
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__WEBSERVER__SECRET_KEY: uts_secret_key_tazkia
       NATS_URL: nats://${NODE_B_HOST}:4222
       MINIO_ENDPOINT: http://${NODE_B_HOST}:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -29,6 +33,20 @@ services:
       - ../../checks:/opt/airflow/checks
     ports:
       - "8080:8080"
-    command: bash -c "airflow db migrate && airflow webserver -D && airflow scheduler"
+    command: bash -c "airflow db migrate && airflow users create --username admin --password admin --firstname Yuwono --lastname Admin --role Admin --email admin@tazkia.ac.id || true && airflow webserver -D && airflow scheduler"
+
+  dashboard:
+    build:
+      context: ../../dashboard
+      dockerfile: Dockerfile
+    container_name: node_c_dashboard
+    environment:
+      MINIO_ENDPOINT: http://${NODE_B_HOST}:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      LAKEHOUSE_BUCKET: ${LAKEHOUSE_BUCKET}
+    ports:
+      - "8501:8501"
+
 volumes:
   pg_node_c_data:

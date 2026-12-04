@@ -45,7 +45,7 @@ def run_bronze_to_silver():
                     PARTITION BY TRIM(trx_id)
                     ORDER BY TRY_CAST(occurred_at AS TIMESTAMP) DESC NULLS LAST
                 ) AS rn
-            FROM read_parquet('{bronze_path}', hive_partitioning=true)
+            FROM read_parquet('{bronze_path}', hive_partitioning=true, union_by_name=true)
             WHERE trx_id IS NOT NULL
         )
         SELECT

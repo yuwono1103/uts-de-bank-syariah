@@ -30,6 +30,32 @@ services:
     volumes:
       - uts_pg_data:/var/lib/postgresql/data
 
+  postgres-bank:
+    image: postgres:16
+    container_name: uts_postgres_bank
+    environment:
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: bankpass
+      POSTGRES_DB: bank_syariah
+    ports:
+      - "5433:5432"
+    volumes:
+      - uts_pg_bank_data:/var/lib/postgresql/data
+
+  bank-api:
+    build:
+      context: ./services/bank-api
+      dockerfile: Dockerfile
+    container_name: uts_bank_api
+    depends_on:
+      - postgres-bank
+      - nats
+    environment:
+      DATABASE_URL: postgres://bankuser:bankpass@postgres-bank:5432/bank_syariah?sslmode=disable
+      NATS_URL: ${NATS_URL}
+    ports:
+      - "8000:8000"
+
   airflow:
     build:
       context: .
@@ -58,6 +84,22 @@ services:
       - "8080:8080"
     command: bash -c "airflow db migrate && airflow users create --username admin --password admin --firstname Yuwono --lastname Admin --role Admin --email admin@tazkia.ac.id || true && airflow webserver -D && airflow scheduler"
 
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: uts_dashboard
+    depends_on:
+      - minio
+    environment:
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      LAKEHOUSE_BUCKET: ${LAKEHOUSE_BUCKET}
+    ports:
+      - "8501:8501"
+
 volumes:
   uts_minio_data:
   uts_pg_data:
+  uts_pg_bank_data:

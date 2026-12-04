@@ -1,9 +1,28 @@
 services:
-  producer-sim:
-    image: python:3.12-slim
-    working_dir: /app
-    volumes:
-      - ../../ingestion:/app
+  postgres-bank:
+    image: postgres:16
+    container_name: node_a_postgres_bank
     environment:
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: bankpass
+      POSTGRES_DB: bank_syariah
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_bank_node_a:/var/lib/postgresql/data
+
+  bank-api:
+    build:
+      context: ../../services/bank-api
+      dockerfile: Dockerfile
+    container_name: node_a_bank_api
+    depends_on:
+      - postgres-bank
+    environment:
+      DATABASE_URL: postgres://bankuser:bankpass@postgres-bank:5432/bank_syariah?sslmode=disable
       NATS_URL: nats://${NODE_B_HOST}:4222
-    command: bash -c "pip install --no-cache-dir nats-py && python3 producer_sister.py"
+    ports:
+      - "8000:8000"
+
+volumes:
+  pg_bank_node_a:

@@ -1,0 +1,35 @@
+==================================================================
+PENGUJIAN FAULT TOLERANCE & NETWORK SABOTAGE - BANK SYARIAH LAKEHOUSE
+Waktu Uji : 2026-12-04 08:27:39 +07
+==================================================================
+
+[TAHAP 0 - BASELINE NORMAL]
+- Total Baris PostgreSQL (Node A) : 50 transaksi
+- Total Pesan Stream BANK (NATS)  : 250 pesan
+- Antrean Pending Consumer        : 0 pesan
+
+[TAHAP 1 - SABOTASE MINIO & INGESTOR DOWN]
+-> Menghentikan sementara kontainer uts_minio (simulasi putus koneksi storage)...
+-> Mengirim 30 transaksi baru dari Go API saat MinIO mati...
+   Respons Go API: {"jumlah_sukses":30,"status":"SEED_PUBLISHED","target_nats":"BANK (bank.transaksi.dibuat)","target_postgres":"bank_syariah.transaksi_syariah"}
+- Total Baris PostgreSQL saat gangguan : 80 transaksi (+30)
+- Total Pesan Stream BANK di NATS      : 280 pesan
+- Antrean Tertahan (num_pending)       : 30 pesan (tertahan aman di JetStream)
+
+[TAHAP 2 - PEMULIHAN (RECOVERY) & REPLAY ANTREAN]
+-> Menghidupkan kembali kontainer uts_minio...
+-> Menjalankan Bronze Ingestor untuk menarik antrean tertunda...
+[INGESTOR] Sukses simpan 30 baris ke s3://lakehouse/bronze/transaksi/tgl=2026-12-04/batch_ff686ccb.parquet & ACK 30 pesan NATS.
+- Total Baris PostgreSQL pasca-pulih   : 80 transaksi
+- Total Pesan Stream BANK pasca-pulih  : 280 pesan
+- Antrean Tertahan (num_pending)       : 0 pesan (0 = terkuras tuntas)
+
+[TAHAP 3 - SABOTASE BROKER NATS DOWN (AUDIT DATABASE LOKAL)]
+-> Menghentikan sementara kontainer uts_nats...
+- HTTP Status Go API saat NATS mati : 500 ({"error":"gagal publish NATS: nats: timeout"})
+- Record Audit Tertahan di PostgreSQL (status_publish='PENDING') : 1 baris
+-> Menghidupkan kembali kontainer uts_nats...
+
+==================================================================
+KESIMPULAN: ZERO SILENT DATA LOSS TERVERIFIKASI
+==================================================================

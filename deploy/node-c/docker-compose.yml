@@ -21,7 +21,7 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__WEBSERVER__SECRET_KEY: uts_secret_key_tazkia
-      NATS_URL: nats://${NODE_B_HOST}:4222
+      NATS_URL: nats://${NODE_A_HOST}:4222
       MINIO_ENDPOINT: http://${NODE_B_HOST}:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}

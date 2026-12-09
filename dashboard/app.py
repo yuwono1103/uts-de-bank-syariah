@@ -1,5 +1,6 @@
 import os
 import duckdb
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -37,21 +38,25 @@ def load_lakehouse_data():
     gold_df = con.execute(
         f"SELECT * FROM read_parquet('s3://{bucket}/gold/rekap_akad_cabang.parquet')"
     ).df()
+    nasabah_df = con.execute(
+        f"SELECT * FROM read_parquet('s3://{bucket}/gold/profil_nasabah_gold.parquet')"
+    ).df()
     silver_df = con.execute(
         f"""
-        SELECT trx_id, nasabah_hash, rekening_hash, cabang_id,
-               jenis_transaksi, jenis_akad, nominal, waktu_trx, _source
+        SELECT trx_id, nasabah_hash, nomor_rekening_masked, cabang_id,
+               jenis_transaksi, jenis_akad, nominal, saldo_akhir,
+               source_service, trace_id, waktu_trx
         FROM read_parquet('s3://{bucket}/silver/transaksi/transaksi_clean.parquet')
         ORDER BY waktu_trx DESC
-        LIMIT 25
+        LIMIT 100
         """
     ).df()
-    return gold_df, silver_df
+    return gold_df, nasabah_df, silver_df
 
 
 st.title("🏦 Dashboard Analitik Data Lakehouse — Perbankan Syariah")
 st.caption(
-    "Sumber Data: MinIO Gold Layer (`rekap_akad_cabang.parquet`) | Arsitektur Medallion (Bronze → Silver → Gold)"
+    "Integrasi Real-Time Microservices Sister → NATS JetStream → MinIO (Bronze-Silver-Gold) → DuckDB & ML Anomaly Detection"
 )
 
 with st.sidebar:
@@ -61,15 +66,15 @@ with st.sidebar:
         st.rerun()
 
 try:
-    gold_df, silver_df = load_lakehouse_data()
+    gold_df, nasabah_df, silver_df = load_lakehouse_data()
 except Exception as exc:
     st.error(
-        f"Gagal terhubung ke MinIO atau tabel Gold belum tersedia. Pastikan MinIO berjalan dan DAG Airflow sudah dieksekusi.\n\nDetail: `{exc}`"
+        f"Gagal terhubung ke MinIO atau tabel Gold belum tersedia. Pastikan MinIO (Node B) berjalan dan DAG Airflow (Node C) sudah dieksekusi.\n\nDetail: `{exc}`"
     )
     st.stop()
 
 if gold_df.empty:
-    st.warning("Tabel Gold masih kosong. Jalankan DAG `bank_syariah_uts` di Airflow terlebih dahulu.")
+    st.warning("Tabel Gold masih kosong. Lakukan transaksi di aplikasi Sister lalu jalankan DAG `bank_syariah_uts` di Airflow.")
     st.stop()
 
 with st.sidebar:
@@ -91,26 +96,24 @@ if filtered.empty:
     st.warning("Tidak ada data yang cocok dengan kombinasi filter yang dipilih.")
     st.stop()
 
-# KPI Metrics
+# KPI Utama
 total_nominal = filtered["total_nominal"].sum()
 total_trx = int(filtered["jumlah_transaksi"].sum())
 avg_nominal = total_nominal / total_trx if total_trx > 0 else 0.0
-top_cabang = (
-    filtered.groupby("cabang_id")["total_nominal"].sum().idxmax()
-)
-top_akad = (
-    filtered.groupby("jenis_akad")["total_nominal"].sum().idxmax().capitalize()
-)
+top_akad = filtered.groupby("jenis_akad")["total_nominal"].sum().idxmax().capitalize()
+top_service = filtered.groupby("source_service")["total_nominal"].sum().idxmax()
 
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Total Nominal Transaksi", f"Rp {total_nominal:,.0f}")
 c2.metric("Volume Transaksi", f"{total_trx:,} trx")
 c3.metric("Rata-rata per Transaksi", f"Rp {avg_nominal:,.0f}")
-c4.metric("Cabang Tertinggi", top_cabang)
-c5.metric("Akad Tertinggi", top_akad)
+c4.metric("Akad Tertinggi", top_akad)
+c5.metric("Service Dominan", top_service)
 
 st.divider()
 
+# Pertanyaan Bisnis 1 & 2
+st.subheader("📈 Jawaban Pertanyaan Bisnis 1 & 2: Volume Harian, Kinerja Akad & Sebaran Cabang")
 col_left, col_right = st.columns(2)
 
 with col_left:
@@ -126,30 +129,30 @@ with col_left:
         y="total_nominal",
         text_auto=".3s",
         color="jenis_akad_label",
-        title="Total Nominal Transaksi per Akad Syariah (Rp)",
+        title="Q1: Total Nominal Transaksi per Akad Syariah (Rp)",
         labels={"jenis_akad_label": "Jenis Akad", "total_nominal": "Total Nominal (Rp)"},
     )
     fig_akad.update_layout(showlegend=False)
     st.plotly_chart(fig_akad, use_container_width=True)
 
 with col_right:
-    cbg_agg = (
-        filtered.groupby("cabang_id", as_index=False)
+    daily_agg = (
+        filtered.groupby(["tanggal_trx", "jenis_transaksi"], as_index=False)
         .agg(total_nominal=("total_nominal", "sum"), jumlah_transaksi=("jumlah_transaksi", "sum"))
-        .sort_values("total_nominal", ascending=False)
+        .sort_values("tanggal_trx")
     )
-    fig_cbg = px.bar(
-        cbg_agg,
-        x="cabang_id",
+    fig_daily = px.bar(
+        daily_agg,
+        x="tanggal_trx",
         y="total_nominal",
-        text_auto=".3s",
-        color="cabang_id",
-        title="Total Nominal Transaksi per Kantor Cabang (Rp)",
-        labels={"cabang_id": "Kode Cabang", "total_nominal": "Total Nominal (Rp)"},
+        color="jenis_transaksi",
+        title="Q2: Volume & Nilai Transaksi Harian per Jenis Transaksi",
+        labels={"tanggal_trx": "Tanggal Transaksi", "total_nominal": "Total Nominal (Rp)", "jenis_transaksi": "Jenis Transaksi"},
     )
-    fig_cbg.update_layout(showlegend=False)
-    st.plotly_chart(fig_cbg, use_container_width=True)
+    st.plotly_chart(fig_daily, use_container_width=True)
 
+# Pertanyaan Bisnis 3
+st.subheader("🔍 Jawaban Pertanyaan Bisnis 3: Kontribusi Microservice Sister & Jenis Aktivitas")
 col_b1, col_b2 = st.columns(2)
 
 with col_b1:
@@ -167,23 +170,28 @@ with col_b1:
     st.plotly_chart(fig_pie, use_container_width=True)
 
 with col_b2:
-    matrix_agg = (
-        filtered.groupby(["cabang_id", "jenis_akad"], as_index=False)
+    srv_agg = (
+        filtered.groupby(["source_service", "jenis_akad"], as_index=False)
         .agg(total_nominal=("total_nominal", "sum"))
     )
     fig_stack = px.bar(
-        matrix_agg,
-        x="cabang_id",
+        srv_agg,
+        x="source_service",
         y="total_nominal",
         color="jenis_akad",
-        title="Komposisi Akad Syariah pada Setiap Cabang",
-        labels={"cabang_id": "Cabang", "total_nominal": "Total Nominal (Rp)", "jenis_akad": "Akad"},
+        title="Kontribusi Event per Microservice (`transaction-service` vs `financing-service`)",
+        labels={"source_service": "Microservice Sister", "total_nominal": "Total Nominal (Rp)", "jenis_akad": "Akad"},
     )
     st.plotly_chart(fig_stack, use_container_width=True)
 
-tab_gold, tab_silver = st.tabs(["📊 Tabel Rekap Gold", "🔒 Audit Masking PII (Lapisan Silver)"])
+tab_gold, tab_ml, tab_silver = st.tabs([
+    "📊 Tabel Rekap Gold (Stated Grain)",
+    "🤖 ML Anomaly / Fraud Detection (Extra Credit)",
+    "🔒 Audit Masking PII & Traceability (Silver)",
+])
 
 with tab_gold:
+    st.info("**Stated Grain Tabel Fakta Gold:** `1 baris = tanggal_trx × cabang_id × jenis_akad × jenis_transaksi × source_service`")
     st.dataframe(
         filtered.sort_values("total_nominal", ascending=False),
         use_container_width=True,
@@ -196,8 +204,45 @@ with tab_gold:
         mime="text/csv",
     )
 
+with tab_ml:
+    st.markdown("### Deteksi Anomali & Aktivitas Mencurigakan (Modified Z-Score / MAD pada Lapisan Gold & Silver)")
+    z_thresh = st.slider("Ambang Batas Skor Anomali (Modified Z-Score)", min_value=1.5, max_value=5.0, value=2.5, step=0.1)
+
+    ml_df = silver_df.copy()
+    med = ml_df["nominal"].median()
+    mad = np.median(np.abs(ml_df["nominal"] - med))
+    if mad == 0:
+        std = ml_df["nominal"].std()
+        ml_df["anomaly_score"] = np.abs(ml_df["nominal"] - ml_df["nominal"].mean()) / (std if std > 0 else 1.0)
+    else:
+        ml_df["anomaly_score"] = 0.6745 * np.abs(ml_df["nominal"] - med) / mad
+
+    ml_df["anomaly_score"] = ml_df["anomaly_score"].round(2)
+    ml_df["status_risiko"] = np.where(ml_df["anomaly_score"] >= z_thresh, "🚨 ANOMALI TINGGI", "✅ NORMAL")
+
+    anom_count = int((ml_df["anomaly_score"] >= z_thresh).sum())
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Total Transaksi Dianalisis", f"{len(ml_df)} trx")
+    m2.metric("Transaksi Terdeteksi Anomali", f"{anom_count} trx")
+    m3.metric("Median Nominal Normal", f"Rp {med:,.0f}")
+
+    fig_ml = px.scatter(
+        ml_df,
+        x="waktu_trx",
+        y="nominal",
+        color="status_risiko",
+        size="nominal",
+        hover_data=["trx_id", "nasabah_hash", "jenis_transaksi", "jenis_akad", "anomaly_score", "trace_id"],
+        color_discrete_map={"🚨 ANOMALI TINGGI": "#e63946", "✅ NORMAL": "#2a9d8f"},
+        title="Sebaran Skor Anomali Transaksi Nasabah",
+    )
+    st.plotly_chart(fig_ml, use_container_width=True)
+
+    st.markdown("**Profil Agregat Nasabah (Gold Customer Dimension — Grain: `nasabah_hash`)**")
+    st.dataframe(nasabah_df, use_container_width=True, hide_index=True)
+
 with tab_silver:
     st.info(
-        "Identitas sensitif nasabah (`nasabah_id` & `rekening_id`) telah di-masking menggunakan hash MD5 pada lapisan Silver."
+        "Data pribadi (`nasabah_id`, `rekening_id`, dan `nomor_rekening`) telah di-masking pada lapisan Silver dengan tetap mempertahankan `trace_id` untuk audit end-to-end ke aplikasi Sister."
     )
     st.dataframe(silver_df, use_container_width=True, hide_index=True)

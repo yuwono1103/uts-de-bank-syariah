@@ -1,14 +1,4 @@
 services:
-  nats:
-    image: nats:2.10-alpine
-    container_name: node_b_nats
-    command: ["--jetstream", "--store_dir=/data", "--http_port=8222"]
-    ports:
-      - "4222:4222"
-      - "8222:8222"
-    volumes:
-      - nats_node_b_data:/data
-
   minio:
     image: chainguard/minio:latest
     container_name: node_b_minio
@@ -26,13 +16,12 @@ services:
     image: python:3.12-slim
     container_name: node_b_bronze_ingestor
     depends_on:
-      - nats
       - minio
     working_dir: /app
     volumes:
       - ../../ingestion:/app
     environment:
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://${NODE_A_HOST}:4222
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
@@ -40,5 +29,4 @@ services:
     command: bash -c "pip install --no-cache-dir nats-py boto3 pyarrow && while true; do python3 ingestor.py; sleep 5; done"
 
 volumes:
-  nats_node_b_data:
   minio_node_b_data:

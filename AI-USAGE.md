@@ -1,13 +1,17 @@
-# Catatan Penggunaan Alat Bantu AI (`AI-USAGE.md`)
+# Dokumentasi Penggunaan AI (`AI-USAGE.md`)
 
-Sesuai ketentuan pengerjaan UTS Data Engineering, berikut rincian pemanfaatan alat bantu AI selama proses pengembangan tahap 1 (`uts-update-1`):
+**Mata Kuliah:** Data Engineering - Midterm Project (`uts-de-bank-syariah`)
+**Kelompok 8:** Muhammad Shaadam Haidar Yuwono (`241552010005`) & Muhammad Labib (`241552010009`)
 
-* **Alat yang Digunakan**: Gemini (Google AI).
-* **Bagian yang Dibantu AI**:
-  * **Referensi Sintaks & Boilerplate**: Memberikan contoh penggunaan library `nats-py` (JetStream *pull consumer*) dan `pyarrow` sebagai acuan awal penulisan skrip *ingestion*.
-  * **Perapian Dokumentasi**: Membantu merapikan struktur direktori multi-node (`deploy/node-a`, `node-b`, `node-c`) serta sintaks diagram arsitektur Mermaid pada `README.md`.
-  * **Troubleshooting Lingkungan Lokal**: Membantu mendiagnosis kendala integrasi Docker Desktop dengan WSL2 Ubuntu dan pemisahan konfigurasi port layanan.
-* **Perancangan, Perubahan, & Validasi Mandiri**:
-  * Merancang domain kasus Perbankan Syariah beserta struktur atribut transaksi (`trx_id`, `nasabah_id`, `rekening_id`, `cabang_id`, `jenis_akad`, `nominal`) dan metadata lapisan Bronze (`_ingested_at`, `_source`, `_batch_id`).
-  * Mengatur seluruh variabel koneksi lingkungan (`.env`), konfigurasi Docker Compose lokal, serta menyesuaikan *image* Airflow agar ringan dijalankan pada perangkat pengembangan.
-  * Menjalankan pengujian *end-to-end* secara mandiri di WSL Ubuntu, memverifikasi isi berkas Parquet menggunakan kueri DuckDB, serta memastikan eksekusi DAG Airflow dan penyimpanan partisi MinIO berjalan sesuai spesifikasi.
+## 1. Perangkat AI
+- **Model:** Google Gemini
+- **Peran:** Asisten perancangan skema integrasi NATS-MinIO-DuckDB, debugging jaringan lintas node (Tailscale & WSL2 portproxy), pengujian Data Quality Gate, serta penyuntingan dokumentasi teknis.
+
+## 2. Ringkasan Kontribusi & Verifikasi
+- **Integrasi Sister -> Bronze:** Menyelaraskan payload `BankTransaksiEvent` ke format Parquet MinIO dan menguji langsung dari NATS Node A (`100.73.190.30:4222`).
+- **Jaringan 3 Mesin:** Mengatasi bentrok port `9000` di PC Lab Debian dan mengonfigurasi `netsh interface portproxy` serta firewall di Node A dan Node C.
+- **Medallion ETL & 6 DQ Gate:** Memvalidasi kueri DuckDB (`httpfs`), masking PII Silver, *stated grain* Gold, serta simulasi injeksi data cacat (`TRX-SABOTASE`) di Airflow UI.
+- **Dashboard & ML Anomaly Detection:** Memvalidasi visualisasi 3 pertanyaan bisnis dan deteksi anomali *Modified Z-Score (MAD)* terhadap 13 transaksi riil.
+
+## 3. Pernyataan Integritas Akademik
+Seluruh kode sumber, konfigurasi Docker Compose, pipeline Airflow, dan pengujian pada repositori ini telah dijalankan dan diverifikasi langsung pada tiga mesin fisik oleh anggota Kelompok 8.
